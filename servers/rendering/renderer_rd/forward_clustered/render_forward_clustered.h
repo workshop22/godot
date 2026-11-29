@@ -187,7 +187,7 @@ private:
 
 	void _update_render_base_uniform_set();
 	RID _setup_sdfgi_render_pass_uniform_set(RID p_albedo_texture, RID p_emission_texture, RID p_emission_aniso_texture, RID p_geom_facing_texture, const RendererRD::MaterialStorage::Samplers &p_samplers, uint32_t p_uniform_buffer_index);
-	RID _setup_render_pass_uniform_set(RenderListType p_render_list, const RenderDataRD *p_render_data, RID p_radiance_texture, const RendererRD::MaterialStorage::Samplers &p_samplers, uint32_t p_uniform_buffer_index, bool p_use_directional_shadow_atlas = false);
+	RID _setup_render_pass_uniform_set(RenderListType p_render_list, const RenderDataRD *p_render_data, RID p_radiance_texture, const RendererRD::MaterialStorage::Samplers &p_samplers, uint32_t p_uniform_buffer_index, bool p_use_directional_shadow_atlas = false, RID p_screen_texture = RID(), RID p_screen_depth = RID());
 
 	struct BestFitNormal {
 		BestFitNormalShaderRD shader;
@@ -227,6 +227,7 @@ private:
 		COLOR_PASS_FLAG_MOTION_VECTORS = 1 << 3,
 		COLOR_PASS_FLAG_SEPARATE_TRANSPARENCY = 1 << 4,
 		COLOR_PASS_FLAG_DUAL_TRANSPARENCY = 1 << 5,
+		COLOR_PASS_FLAG_SCREEN_OPAQUE = 1 << 6,
 	};
 
 	struct GeometryInstanceSurfaceDataCache;
@@ -680,6 +681,12 @@ private:
 	// prediction only knows the project MSAA and the stock passes; viewports with their own MSAA and compositor passes
 	// (separate transparency) otherwise compile their ubershader at the first draw, stalling that frame.
 	// Every surface also compiles its ubershaders for these, in the background, when it is created or a new layout appears.
+	static constexpr uint64_t DRAWN_PASS_FORMAT_BITS = 48;
+	static constexpr uint64_t DRAWN_PASS_VERSION_SHIFT = 60;
+	static constexpr uint64_t DRAWN_PASS_FORMAT_MASK = (1ULL << DRAWN_PASS_FORMAT_BITS) - 1;
+	static constexpr uint64_t DRAWN_PASS_COLOR_MASK = (1ULL << (DRAWN_PASS_VERSION_SHIFT - DRAWN_PASS_FORMAT_BITS)) - 1;
+	static_assert(SceneShaderForwardClustered::PIPELINE_VERSION_MAX <= (1ULL << (64 - DRAWN_PASS_VERSION_SHIFT)));
+
 	struct DrawnPass {
 		uint32_t version = 0;
 		uint32_t color_pass_flags = 0;

@@ -62,6 +62,9 @@
 
 #define RB_TEX_BACK_COLOR SNAME("back_color")
 #define RB_TEX_BACK_DEPTH SNAME("back_depth")
+#define RB_SCOPE_SCREEN_OPAQUE SNAME("screen_opaque")
+#define RB_TEX_SCREEN_OPAQUE_COVERAGE SNAME("coverage")
+#define RB_TEX_SCREEN_OPAQUE_COVERAGE_MSAA SNAME("coverage_msaa")
 
 class RenderSceneBuffersRD : public RenderSceneBuffers {
 	GDCLASS(RenderSceneBuffersRD, RenderSceneBuffers);
@@ -76,7 +79,7 @@ private:
 	uint64_t reflection_motion_frame = UINT64_MAX;
 	bool separate_reflections_active = false;
 	bool separate_transparency_active = false;
-	bool screen_opaque_depth_active = false;
+	bool screen_opaque_coverage_active = false;
 	uint64_t reflection_source_request = 0;
 	uint64_t reflection_source_frame = UINT64_MAX;
 	uint64_t reflection_source_policy = 0;
@@ -246,9 +249,9 @@ public:
 	uint64_t get_reflection_motion_frame() const { return reflection_motion_frame; }
 	void set_separate_reflections_active(bool p_active) { separate_reflections_active = p_active; }
 	bool has_separate_reflections() const { return separate_reflections_active; }
-	void set_screen_opaque_depth_active(bool p_active) { screen_opaque_depth_active = p_active; }
-	RID get_pre_screen_opaque_depth(uint32_t p_layer) {
-		return screen_opaque_depth_active ? get_texture_slice(RB_SCOPE_BUFFERS, RB_TEX_BACK_DEPTH, p_layer, 0) : RID();
+	void set_screen_opaque_coverage_active(bool p_active) { screen_opaque_coverage_active = p_active; }
+	RID get_screen_opaque_coverage(uint32_t p_layer) {
+		return screen_opaque_coverage_active ? get_texture_slice(RB_SCOPE_SCREEN_OPAQUE, RB_TEX_SCREEN_OPAQUE_COVERAGE, p_layer, 0) : RID();
 	}
 	void set_separate_transparency_active(bool p_active) { separate_transparency_active = p_active; }
 	bool has_separate_transparency() const { return separate_transparency_active; }

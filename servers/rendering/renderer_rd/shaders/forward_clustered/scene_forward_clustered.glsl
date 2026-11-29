@@ -1069,6 +1069,8 @@ layout(location = 0) out vec4 frag_color;
 #ifdef MODE_DUAL_TRANSPARENCY
 // The transparent layer a second time, as traced reflections may sample it.
 layout(location = 1) out vec4 reflection_source_layer;
+#elif defined(MODE_SCREEN_OPAQUE)
+layout(location = 1) out float screen_opaque_coverage;
 #endif
 #endif // MODE_SEPARATE_SPECULAR
 
@@ -3128,6 +3130,11 @@ void fragment_shader(in SceneData scene_data) {
 	frag_color.rgb *= premul_alpha;
 #endif //PREMUL_ALPHA_USED
 
+#ifdef MODE_SCREEN_OPAQUE
+	// FSR2 reads main color alpha as the reactive mask. This pass contributes temporal color.
+	frag_color.a = 0.0;
+	screen_opaque_coverage = 1.0;
+#endif
 #ifdef MODE_DUAL_TRANSPARENCY
 	// The same value under the same blend: each layer keeps its own history in the alpha draw
 	// order. Source-excluded draws mask attachment 1 in the pipeline, not in shading.

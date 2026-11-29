@@ -299,14 +299,16 @@ uint16_t SceneShaderForwardClustered::ShaderData::_get_shader_version(PipelineVe
 		case PIPELINE_VERSION_DEPTH_PASS_WITH_SDF:
 			return ShaderVersion::SHADER_VERSION_DEPTH_PASS_WITH_SDF + ubershader_base;
 		case PIPELINE_VERSION_COLOR_PASS: {
-			if (p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY) {
+			const bool opaque_screen = p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SCREEN_OPAQUE;
+			if (opaque_screen || (p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY)) {
 				DEV_ASSERT(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_TRANSPARENT);
-				DEV_ASSERT(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_TRANSPARENCY);
-				DEV_ASSERT(!(p_color_pass_flags & (PIPELINE_COLOR_PASS_FLAG_SEPARATE_SPECULAR | PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS)));
+				DEV_ASSERT(!(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_SPECULAR));
+				DEV_ASSERT(opaque_screen == bool(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS));
+				DEV_ASSERT(opaque_screen != bool(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_TRANSPARENCY));
 				uint16_t variant = (p_ubershader ? 1 : 0) |
 						((p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_LIGHTMAP) ? 2 : 0) |
 						((p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_MULTIVIEW) ? 4 : 0);
-				return ShaderVersion::SHADER_VERSION_COLOR_PASS * 2 + SHADER_COLOR_PASS_FLAG_COUNT + variant;
+				return ShaderVersion::SHADER_VERSION_COLOR_PASS * 2 + SHADER_COLOR_PASS_FLAG_COUNT + (opaque_screen ? SHADER_LAYER_VARIANT_COUNT : 0) + variant;
 			}
 			int shader_flags = 0;
 
@@ -486,7 +488,9 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 					}
 				}
 			}
-			if (!(p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY) && !uses_transparent_motion_vectors) {
+			if (p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SCREEN_OPAQUE) {
+				blend_state = blend_state_color_opaque;
+			} else if (!(p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY) && !uses_transparent_motion_vectors) {
 				// The transparent pass binds motion vectors only for materials that write them
 				// (render_mode transparent_motion_vectors); the rest leave the surface behind them.
 				// The dual pass has no motion attachment: its second is the source layer.
@@ -737,19 +741,22 @@ void SceneShaderForwardClustered::init(const String p_defines) {
 
 			shader_versions.push_back(ShaderRD::VariantDefine(group, version, false));
 		}
-		for (uint32_t i = 0; i < SHADER_DUAL_TRANSPARENCY_COUNT; i++) {
-			String version = "\n#define MODE_DUAL_TRANSPARENCY\n";
-			if (i & 1) {
-				version += "#define UBERSHADER\n";
+		for (bool screen_opaque : { false, true }) {
+			for (uint32_t i = 0; i < SHADER_LAYER_VARIANT_COUNT; i++) {
+				String version = screen_opaque ? "\n#define MODE_SCREEN_OPAQUE\n#define MOTION_VECTORS\n" : "\n#define MODE_DUAL_TRANSPARENCY\n";
+				if (i & 1) {
+					version += "#define UBERSHADER\n";
+				}
+				if (i & 2) {
+					version += "#define USE_LIGHTMAP\n";
+				}
+				if (i & 4) {
+					version += "#define USE_MULTIVIEW\n";
+				}
+				const bool advanced = screen_opaque || (i & 2);
+				ShaderGroup group = (i & 4) ? (advanced ? SHADER_GROUP_ADVANCED_MULTIVIEW : SHADER_GROUP_MULTIVIEW) : (advanced ? SHADER_GROUP_ADVANCED : SHADER_GROUP_BASE);
+				shader_versions.push_back(ShaderRD::VariantDefine(group, version, false));
 			}
-			if (i & 2) {
-				version += "#define USE_LIGHTMAP\n";
-			}
-			if (i & 4) {
-				version += "#define USE_MULTIVIEW\n";
-			}
-			ShaderGroup group = (i & 4) ? ((i & 2) ? SHADER_GROUP_ADVANCED_MULTIVIEW : SHADER_GROUP_MULTIVIEW) : ((i & 2) ? SHADER_GROUP_ADVANCED : SHADER_GROUP_BASE);
-			shader_versions.push_back(ShaderRD::VariantDefine(group, version, false));
 		}
 
 		Vector<uint64_t> dynamic_buffers;
