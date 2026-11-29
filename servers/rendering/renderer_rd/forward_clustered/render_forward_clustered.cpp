@@ -1016,7 +1016,7 @@ _FORCE_INLINE_ static uint32_t _indices_to_primitives(RSE::PrimitiveType p_primi
 	static const uint32_t subtractor[RSE::PRIMITIVE_MAX] = { 0, 0, 1, 0, 2 };
 	return (p_indices - subtractor[p_primitive]) / divisor[p_primitive];
 }
-void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, const RenderDataRD *p_render_data, PassMode p_pass_mode, bool p_using_sdfgi, bool p_using_opaque_gi, bool p_using_motion_pass, bool p_append) {
+void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, const RenderDataRD *p_render_data, PassMode p_pass_mode, bool p_using_sdfgi, bool p_using_opaque_gi, bool p_using_motion_pass, bool p_append, bool p_route_screen_opaque) {
 	RendererRD::MeshStorage *mesh_storage = RendererRD::MeshStorage::get_singleton();
 	const bool source_probe = p_render_data->reflection_probe.is_valid() && RendererRD::LightStorage::get_singleton()->reflection_probe_instance_get_capture_source_policy(p_render_data->reflection_probe) != 0;
 	const bool sdfgi_has_energy = p_using_sdfgi && environment_get_sdfgi_energy(p_render_data->environment) > 0.0f;
@@ -1045,6 +1045,7 @@ void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, con
 		if (p_render_list == RENDER_LIST_OPAQUE) {
 			// Opaque fills motion and alpha lists.
 			render_list[RENDER_LIST_MOTION].clear();
+			render_list[RENDER_LIST_SCREEN_OPAQUE].clear();
 			render_list[RENDER_LIST_ALPHA].clear();
 		}
 	}
@@ -1269,7 +1270,8 @@ void RenderForwardClustered::_fill_render_list(RenderListType p_render_list, con
 
 				if (force_alpha || (surf->flags & GeometryInstanceSurfaceDataCache::FLAG_PASS_ALPHA)) {
 					surf->color_pass_inclusion_mask = COLOR_PASS_FLAG_TRANSPARENT;
-					render_list[RENDER_LIST_ALPHA].add_element(surf);
+					const bool screen_opaque = p_route_screen_opaque && !force_alpha && surf->shader->is_opaque_screen_reader();
+					render_list[screen_opaque ? RENDER_LIST_SCREEN_OPAQUE : RENDER_LIST_ALPHA].add_element(surf);
 					if (surf->flags & GeometryInstanceSurfaceDataCache::FLAG_USES_TRANSPARENT_MOTION_VECTORS) {
 						scene_state.used_transparent_motion_vectors = true;
 					}
@@ -1842,6 +1844,7 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	rb->set_reflection_motion_frame(UINT64_MAX);
 	rb->set_separate_reflections_active(false);
 	rb->set_separate_transparency_active(false);
+	rb->set_screen_opaque_depth_active(false);
 	rb->request_reflection_source(0);
 	if (rb->has_custom_data(RB_SCOPE_FORWARD_CLUSTERED)) {
 		// Our forward clustered custom data buffer will only be available when we're rendering our normal view.
@@ -2046,15 +2049,14 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	// May have changed due to the above (light buffer enlarged, as an example).
 	_update_render_base_uniform_set();
 
-	_fill_render_list(RENDER_LIST_OPAQUE, p_render_data, PASS_MODE_COLOR, using_sdfgi, using_sdfgi || using_voxelgi, using_motion_pass);
+	const bool route_screen_opaque = separate_transparency && !ce_needs_separate_reflections && (using_taa || using_upscaling);
+	_fill_render_list(RENDER_LIST_OPAQUE, p_render_data, PASS_MODE_COLOR, using_sdfgi, using_sdfgi || using_voxelgi, using_motion_pass, false, route_screen_opaque);
 	render_list[RENDER_LIST_OPAQUE].sort_by_key();
 	render_list[RENDER_LIST_MOTION].sort_by_key();
-	render_list[RENDER_LIST_ALPHA].sort_by_reverse_depth_and_priority();
 
 	int *render_info = p_render_data->render_info ? p_render_data->render_info->info[RSE::VIEWPORT_RENDER_INFO_TYPE_VISIBLE] : (int *)nullptr;
 	_fill_instance_data(RENDER_LIST_OPAQUE, render_info);
 	_fill_instance_data(RENDER_LIST_MOTION, render_info);
-	_fill_instance_data(RENDER_LIST_ALPHA, render_info);
 
 	RD::get_singleton()->draw_command_end_label();
 
@@ -2584,6 +2586,32 @@ void RenderForwardClustered::_render_scene(RenderDataRD *p_render_data, const Co
 	RD::get_singleton()->draw_command_begin_label("Render 3D Transparent Pass");
 
 	uint32_t transparent_pass_uniform_buffer_index = _setup_environment(p_render_data, is_reflection_probe, screen_size, screen_size, p_default_bg_color, false);
+
+	RenderList &screen_opaque = render_list[RENDER_LIST_SCREEN_OPAQUE];
+	RenderList &alpha = render_list[RENDER_LIST_ALPHA];
+	if (rb->get_reflection_source_request() != 0 && !screen_opaque.elements.is_empty()) {
+		for (GeometryInstanceSurfaceDataCache *surface : screen_opaque.elements) {
+			alpha.add_element(surface);
+		}
+		screen_opaque.clear();
+	}
+	alpha.sort_by_reverse_depth_and_priority();
+	_fill_instance_data(RENDER_LIST_ALPHA, render_info);
+	if (!screen_opaque.elements.is_empty()) {
+		screen_opaque.sort_by_reverse_depth_and_priority();
+		_fill_instance_data(RENDER_LIST_SCREEN_OPAQUE, render_info);
+		RENDER_TIMESTAMP("Render 3D Opaque Screen Readers");
+		uint32_t flags = COLOR_PASS_FLAG_TRANSPARENT | (color_pass_flags & COLOR_PASS_FLAG_MULTIVIEW);
+		RID uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_SCREEN_OPAQUE, p_render_data, radiance_texture, samplers, transparent_pass_uniform_buffer_index, true);
+		RenderListParameters params(screen_opaque.elements.ptr(), screen_opaque.element_info.ptr(), screen_opaque.elements.size(), reverse_cull, PASS_MODE_COLOR, flags, false, p_render_data->directional_light_soft_shadows, uniform_set, get_debug_draw_mode() == RSE::VIEWPORT_DEBUG_DRAW_WIREFRAME, Vector2(), p_render_data->scene_data->lod_distance_multiplier, p_render_data->scene_data->screen_mesh_lod_threshold, p_render_data->scene_data->view_count, 0, base_specialization);
+		_render_list_with_draw_list(&params, rb_data->get_color_pass_fb(flags), RD::DRAW_DEFAULT_ALL, Vector<Color>(), 0.0f, 0u, p_render_data->render_region);
+		if (use_msaa) {
+			for (uint32_t v = 0; v < rb->get_view_count(); v++) {
+				resolve_effects->resolve_depth(rb->get_depth_msaa(v), rb->get_depth_texture(v), rb->get_internal_size(), texture_multisamples[msaa]);
+			}
+		}
+		rb->set_screen_opaque_depth_active(true);
+	}
 
 	rp_uniform_set = _setup_render_pass_uniform_set(RENDER_LIST_ALPHA, p_render_data, radiance_texture, samplers, transparent_pass_uniform_buffer_index, true);
 

@@ -286,6 +286,11 @@ public:
 		uint64_t last_pass = 0;
 		uint32_t index = 0;
 
+		_FORCE_INLINE_ bool is_opaque_screen_reader() const {
+			return uses_screen_texture && uses_depth_texture && !uses_alpha && !uses_blend_alpha &&
+					depth_draw == DEPTH_DRAW_ALWAYS && depth_test == DEPTH_TEST_ENABLED && !stencil_enabled;
+		}
+
 		_FORCE_INLINE_ bool uses_alpha_pass() const {
 			bool has_read_screen_alpha = uses_screen_texture || uses_depth_texture || uses_normal_texture;
 			bool has_base_alpha = (uses_alpha && (!uses_alpha_clip || uses_alpha_antialiasing)) || has_read_screen_alpha;
