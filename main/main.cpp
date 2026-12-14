@@ -5266,6 +5266,11 @@ void Main::cleanup(bool p_force) {
 
 	OS::get_singleton()->delete_main_loop();
 
+	// A playback can still hold script or extension callbacks when the last scene closes.
+	if (audio_server) {
+		audio_server->finish();
+	}
+
 	OS::get_singleton()->_cmdline.clear();
 	OS::get_singleton()->_user_args.clear();
 	OS::get_singleton()->_execpath = "";
@@ -5333,7 +5338,6 @@ void Main::cleanup(bool p_force) {
 #endif // XR_DISABLED
 
 	if (audio_server) {
-		audio_server->finish();
 		memdelete(audio_server);
 	}
 

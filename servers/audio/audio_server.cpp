@@ -1655,11 +1655,22 @@ void AudioServer::finish() {
 		AudioDriverManager::get_driver(i)->finish();
 	}
 
-	for (int i = 0; i < buses.size(); i++) {
-		memdelete(buses[i]);
+	for (AudioStreamPlaybackListNode *playback : playback_list) {
+		_delete_stream_playback_list_node(playback);
 	}
+	for (const Ref<AudioSamplePlayback> &sample : sample_playback_list) {
+		if (sample.is_valid() && sample->stream_playback.is_valid()) {
+			sample->stream_playback->set_sample_playback(nullptr);
+		}
+	}
+	sample_playback_list.clear();
+	_cleanup_lists();
 
-	buses.clear();
+	Vector<Bus *> retiring_buses = std::move(buses);
+	bus_map.clear();
+	for (Bus *bus : retiring_buses) {
+		memdelete(bus);
+	}
 }
 
 /* MISC config */
