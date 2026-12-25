@@ -31,6 +31,7 @@
 #pragma once
 
 #include "core/templates/hash_map.h"
+#include "core/templates/local_vector.h"
 #include "servers/rendering/renderer_rd/effects/vrs.h"
 #include "servers/rendering/renderer_rd/storage_rd/material_storage.h"
 #include "servers/rendering/renderer_rd/storage_rd/render_buffer_custom_data_rd.h"
@@ -62,6 +63,9 @@
 
 #define RB_TEX_BACK_COLOR SNAME("back_color")
 #define RB_TEX_BACK_DEPTH SNAME("back_depth")
+#define RB_SCOPE_TRANSPARENCY_MOTION SNAME("transparency_motion")
+#define RB_TEX_LAYER_MOTION SNAME("motion")
+#define RB_TEX_LAYER_MOTION_MSAA SNAME("motion_msaa")
 #define RB_SCOPE_SCREEN_OPAQUE SNAME("screen_opaque")
 #define RB_TEX_SCREEN_OPAQUE_COVERAGE SNAME("coverage")
 #define RB_TEX_SCREEN_OPAQUE_COVERAGE_MSAA SNAME("coverage_msaa")
@@ -79,6 +83,8 @@ private:
 	uint64_t reflection_motion_frame = UINT64_MAX;
 	bool separate_reflections_active = false;
 	bool separate_transparency_active = false;
+	bool transparency_motion_active = false;
+	LocalVector<RID> transparency_output;
 	bool screen_opaque_coverage_active = false;
 	uint64_t reflection_source_request = 0;
 	uint64_t reflection_source_frame = UINT64_MAX;
@@ -255,6 +261,25 @@ public:
 	}
 	void set_separate_transparency_active(bool p_active) { separate_transparency_active = p_active; }
 	bool has_separate_transparency() const { return separate_transparency_active; }
+	void set_transparency_motion_active(bool p_active) {
+		transparency_motion_active = p_active;
+		if (!p_active) {
+			for (RID &output : transparency_output) {
+				output = RID();
+			}
+		}
+	}
+	RID get_transparency_motion(uint32_t p_view) {
+		return transparency_motion_active ? get_texture_slice(RB_SCOPE_TRANSPARENCY_MOTION, RB_TEX_LAYER_MOTION, p_view, 0) : RID();
+	}
+	void set_transparency_output(uint32_t p_view, RID p_output) {
+		ERR_FAIL_UNSIGNED_INDEX(p_view, view_count);
+		transparency_output.resize(view_count);
+		transparency_output[p_view] = p_output;
+	}
+	RID get_transparency_output(uint32_t p_view) const {
+		return p_view < transparency_output.size() ? transparency_output[p_view] : RID();
+	}
 	// PRE_OPAQUE producers request a source for this view. The previous completed
 	// source remains readable until the alpha pass finishes the replacement.
 	void request_reflection_source(uint64_t p_policy) { reflection_source_request = p_policy; }

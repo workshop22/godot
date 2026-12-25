@@ -146,6 +146,16 @@ bool sc_cluster_has_area_light() {
 	return ((sc_packed_1() >> 5) & 1U) != 0;
 }
 
+layout(constant_id = 3) const bool sc_dither_instance_fade = false;
+
+bool sc_layer_motion_additive() {
+	return (sc_packed_1() & (1u << 7)) != 0u;
+}
+
+bool sc_layer_motion_multiply() {
+	return (sc_packed_1() & (1u << 8)) != 0u;
+}
+
 float sc_luminance_multiplier() {
 	// Not used in clustered renderer but we share some code with the mobile renderer that requires this.
 	return 1.0;

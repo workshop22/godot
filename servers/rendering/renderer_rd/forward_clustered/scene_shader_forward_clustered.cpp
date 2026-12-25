@@ -300,15 +300,16 @@ uint16_t SceneShaderForwardClustered::ShaderData::_get_shader_version(PipelineVe
 			return ShaderVersion::SHADER_VERSION_DEPTH_PASS_WITH_SDF + ubershader_base;
 		case PIPELINE_VERSION_COLOR_PASS: {
 			const bool opaque_screen = p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SCREEN_OPAQUE;
-			if (opaque_screen || (p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY)) {
+			const bool layer_motion = (p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_TRANSPARENCY) && (p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS);
+			if (opaque_screen || layer_motion || (p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY)) {
 				DEV_ASSERT(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_TRANSPARENT);
 				DEV_ASSERT(!(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_SPECULAR));
-				DEV_ASSERT(opaque_screen == bool(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS));
+				DEV_ASSERT(!layer_motion || !(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY));
 				DEV_ASSERT(opaque_screen != bool(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_TRANSPARENCY));
 				uint16_t variant = (p_ubershader ? 1 : 0) |
 						((p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_LIGHTMAP) ? 2 : 0) |
 						((p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_MULTIVIEW) ? 4 : 0);
-				return ShaderVersion::SHADER_VERSION_COLOR_PASS * 2 + SHADER_COLOR_PASS_FLAG_COUNT + (opaque_screen ? SHADER_LAYER_VARIANT_COUNT : 0) + variant;
+				return ShaderVersion::SHADER_VERSION_COLOR_PASS * 2 + SHADER_COLOR_PASS_FLAG_COUNT + (layer_motion ? 2 : (opaque_screen ? 1 : 0)) * SHADER_LAYER_VARIANT_COUNT + variant;
 			}
 			int shader_flags = 0;
 
@@ -488,7 +489,18 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 					}
 				}
 			}
-			if (p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SCREEN_OPAQUE) {
+			if ((p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_TRANSPARENCY) && (p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS)) {
+				RD::PipelineColorBlendState::Attachment &motion = blend_state.attachments.write[2];
+				motion.enable_blend = true;
+				motion.src_color_blend_factor = RD::BLEND_FACTOR_ONE;
+				motion.src_alpha_blend_factor = RD::BLEND_FACTOR_ONE;
+				motion.dst_color_blend_factor = blend_state.attachments[0].dst_alpha_blend_factor;
+				motion.dst_alpha_blend_factor = motion.dst_color_blend_factor;
+				if (blend_mode == BLEND_MODE_MUL) {
+					motion.dst_color_blend_factor = RD::BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+					motion.dst_alpha_blend_factor = RD::BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
+				}
+			} else if (p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SCREEN_OPAQUE) {
 				blend_state = blend_state_color_opaque;
 			} else if (!(p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY) && !uses_transparent_motion_vectors) {
 				// The transparent pass binds motion vectors only for materials that write them
@@ -741,9 +753,14 @@ void SceneShaderForwardClustered::init(const String p_defines) {
 
 			shader_versions.push_back(ShaderRD::VariantDefine(group, version, false));
 		}
-		for (bool screen_opaque : { false, true }) {
+		const String layer_defines[] = {
+			"\n#define MODE_DUAL_TRANSPARENCY\n",
+			"\n#define MODE_SCREEN_OPAQUE\n#define MOTION_VECTORS\n",
+			"\n#define MODE_LAYER_MOTION\n#define MOTION_VECTORS\n",
+		};
+		for (uint32_t layer = 0; layer < 3; layer++) {
 			for (uint32_t i = 0; i < SHADER_LAYER_VARIANT_COUNT; i++) {
-				String version = screen_opaque ? "\n#define MODE_SCREEN_OPAQUE\n#define MOTION_VECTORS\n" : "\n#define MODE_DUAL_TRANSPARENCY\n";
+				String version = layer_defines[layer];
 				if (i & 1) {
 					version += "#define UBERSHADER\n";
 				}
@@ -753,7 +770,7 @@ void SceneShaderForwardClustered::init(const String p_defines) {
 				if (i & 4) {
 					version += "#define USE_MULTIVIEW\n";
 				}
-				const bool advanced = screen_opaque || (i & 2);
+				const bool advanced = layer != 0 || (i & 2);
 				ShaderGroup group = (i & 4) ? (advanced ? SHADER_GROUP_ADVANCED_MULTIVIEW : SHADER_GROUP_MULTIVIEW) : (advanced ? SHADER_GROUP_ADVANCED : SHADER_GROUP_BASE);
 				shader_versions.push_back(ShaderRD::VariantDefine(group, version, false));
 			}

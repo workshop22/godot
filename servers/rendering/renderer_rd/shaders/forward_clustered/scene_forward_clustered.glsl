@@ -1076,7 +1076,9 @@ layout(location = 1) out float screen_opaque_coverage;
 
 #endif // RENDER DEPTH
 
-#ifdef MOTION_VECTORS
+#ifdef MODE_LAYER_MOTION
+layout(location = 2) out vec4 motion_moment;
+#elif defined(MOTION_VECTORS)
 layout(location = 2) out vec2 motion_vector;
 #endif
 
@@ -1257,7 +1259,14 @@ void fragment_shader(in SceneData scene_data) {
 	float ao = 1.0;
 	float ao_light_affect = 0.0;
 
-	float alpha_highp = float(instances.data[instance_index].flags >> INSTANCE_FLAGS_FADE_SHIFT) / float(255.0);
+	float alpha_highp = float(instances.data[instance_index].flags >> INSTANCE_FLAGS_FADE_SHIFT) / 255.0;
+	if (sc_dither_instance_fade) {
+		float threshold = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+		if (alpha_highp <= threshold) {
+			discard;
+		}
+		alpha_highp = 1.0;
+	}
 
 #ifdef TANGENT_USED
 	vec3 binormal = binormal_interp;
@@ -3151,7 +3160,22 @@ void fragment_shader(in SceneData scene_data) {
 	vec2 position_uv = position_clip * vec2(0.5, 0.5);
 	vec2 prev_position_uv = prev_position_clip * vec2(0.5, 0.5);
 
-	motion_vector = prev_position_uv - position_uv;
+	vec2 velocity = prev_position_uv - position_uv;
+#ifdef MODE_LAYER_MOTION
+	float weight = clamp(frag_color.a, 0.0, 1.0);
+	if (sc_layer_motion_additive()) {
+		weight *= clamp(dot(abs(frag_color.rgb), vec3(0.2126, 0.7152, 0.0722)), 0.0, 1.0);
+	} else if (sc_layer_motion_multiply()) {
+		weight = 1.0 - weight;
+	}
+	float depth = log2(max(-vertex_interp.z, 0.01));
+	if (prev_screen_position.w <= 0.0 || any(isnan(velocity))) {
+		velocity = vec2(0.0);
+	}
+	motion_moment = vec4(clamp(velocity, vec2(-2.0), vec2(2.0)) * weight, depth * weight, weight);
+#else
+	motion_vector = velocity;
+#endif
 #endif
 }
 
