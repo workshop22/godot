@@ -216,8 +216,8 @@ RID RenderForwardClustered::RenderBufferDataForwardClustered::get_color_pass_fb(
 		if (use_msaa && !render_buffers->has_texture(RB_SCOPE_TRANSPARENCY_MOTION, RB_TEX_LAYER_MOTION_MSAA)) {
 			render_buffers->create_texture(RB_SCOPE_TRANSPARENCY_MOTION, RB_TEX_LAYER_MOTION_MSAA, RD::DATA_FORMAT_R16G16B16A16_SFLOAT, usage, render_buffers->get_texture_samples());
 		}
-		velocity_buffer = render_buffers->get_texture(RB_SCOPE_TRANSPARENCY_MOTION, use_msaa ? RB_TEX_LAYER_MOTION_MSAA : RB_TEX_LAYER_MOTION);
-		if (velocity_buffer.is_null() || !render_buffers->has_texture(RB_SCOPE_TRANSPARENCY_MOTION, RB_TEX_LAYER_MOTION)) {
+		specular = render_buffers->get_texture(RB_SCOPE_TRANSPARENCY_MOTION, use_msaa ? RB_TEX_LAYER_MOTION_MSAA : RB_TEX_LAYER_MOTION);
+		if (specular.is_null() || !render_buffers->has_texture(RB_SCOPE_TRANSPARENCY_MOTION, RB_TEX_LAYER_MOTION)) {
 			return RID();
 		}
 	} else if (p_color_pass_flags & COLOR_PASS_FLAG_MOTION_VECTORS) {

@@ -490,7 +490,7 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 				}
 			}
 			if ((p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_TRANSPARENCY) && (p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS)) {
-				RD::PipelineColorBlendState::Attachment &motion = blend_state.attachments.write[2];
+				RD::PipelineColorBlendState::Attachment &motion = blend_state.attachments.write[1];
 				motion.enable_blend = true;
 				motion.src_color_blend_factor = RD::BLEND_FACTOR_ONE;
 				motion.src_alpha_blend_factor = RD::BLEND_FACTOR_ONE;
@@ -564,6 +564,10 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 	sc.constant_id = 2;
 	sc.bool_value = emulate_point_size_flag;
 	sc.type = RD::PIPELINE_SPECIALIZATION_CONSTANT_TYPE_BOOL;
+	specialization_constants.push_back(sc);
+
+	sc.constant_id = 3;
+	sc.bool_value = p_pipeline_key.shader_specialization.dither_instance_fade;
 	specialization_constants.push_back(sc);
 
 	RID shader_rid = get_shader_variant(p_pipeline_key.version, p_pipeline_key.color_pass_flags, p_pipeline_key.ubershader);

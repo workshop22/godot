@@ -1077,7 +1077,7 @@ layout(location = 1) out float screen_opaque_coverage;
 #endif // RENDER DEPTH
 
 #ifdef MODE_LAYER_MOTION
-layout(location = 2) out vec4 motion_moment;
+layout(location = 1) out vec4 motion_moment;
 #elif defined(MOTION_VECTORS)
 layout(location = 2) out vec2 motion_vector;
 #endif
