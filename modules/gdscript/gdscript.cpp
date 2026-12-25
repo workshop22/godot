@@ -2237,13 +2237,13 @@ void GDScriptLanguage::finish() {
 	// Clear dependencies between scripts, to ensure cyclic references are broken
 	// (to avoid leaks at exit).
 	SelfList<GDScript> *s = script_list.first();
+	Ref<GDScript> scr = s ? s->self() : nullptr;
 	while (s) {
 		// This ensures the current script is not released before we can check
 		// what's the next one in the list (we can't get the next upfront because we
 		// don't know if the reference breaking will cause it -or any other after
 		// it, for that matter- to be released so the next one is not the same as
 		// before).
-		Ref<GDScript> scr = s->self();
 		if (scr.is_valid()) {
 			for (KeyValue<StringName, GDScriptFunction *> &E : scr->member_functions) {
 				GDScriptFunction *func = E.value;
@@ -2261,6 +2261,9 @@ void GDScriptLanguage::finish() {
 			scr->clear();
 		}
 		s = s->next();
+		// Taken before the current script is released: that can release the next one
+		// too, and the walk would end on it with every older script left uncleared.
+		scr = Ref<GDScript>(s ? s->self() : nullptr);
 	}
 	script_list.clear();
 	function_list.clear();
