@@ -301,15 +301,15 @@ uint16_t SceneShaderForwardClustered::ShaderData::_get_shader_version(PipelineVe
 		case PIPELINE_VERSION_COLOR_PASS: {
 			const bool opaque_screen = p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SCREEN_OPAQUE;
 			const bool layer_motion = (p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_TRANSPARENCY) && (p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS);
-			if (opaque_screen || layer_motion || (p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY)) {
+			const bool dual = p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY;
+			if (opaque_screen || layer_motion || dual) {
 				DEV_ASSERT(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_TRANSPARENT);
 				DEV_ASSERT(!(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_SPECULAR));
-				DEV_ASSERT(!layer_motion || !(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY));
 				DEV_ASSERT(opaque_screen != bool(p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_TRANSPARENCY));
 				uint16_t variant = (p_ubershader ? 1 : 0) |
 						((p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_LIGHTMAP) ? 2 : 0) |
 						((p_color_pass_flags & PIPELINE_COLOR_PASS_FLAG_MULTIVIEW) ? 4 : 0);
-				return ShaderVersion::SHADER_VERSION_COLOR_PASS * 2 + SHADER_COLOR_PASS_FLAG_COUNT + (layer_motion ? 2 : (opaque_screen ? 1 : 0)) * SHADER_LAYER_VARIANT_COUNT + variant;
+				return ShaderVersion::SHADER_VERSION_COLOR_PASS * 2 + SHADER_COLOR_PASS_FLAG_COUNT + (layer_motion ? (dual ? 3 : 2) : (opaque_screen ? 1 : 0)) * SHADER_LAYER_VARIANT_COUNT + variant;
 			}
 			int shader_flags = 0;
 
@@ -481,7 +481,7 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 					// A second layer is the first as traced reflections may sample it: the same
 					// blend, and no writes from the surfaces excluded as reflection sources.
 					const RD::PipelineColorBlendState::Attachment source_layer = blend_state.attachments[0];
-					blend_state.attachments.resize(2);
+					blend_state.attachments.resize((p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS) ? 3 : 2);
 					blend_state.attachments.write[1] = source_layer;
 					if (p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_REFLECTION_SOURCE_EXCLUDED) {
 						RD::PipelineColorBlendState::Attachment &source = blend_state.attachments.write[1];
@@ -490,7 +490,7 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 				}
 			}
 			if ((p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_SEPARATE_TRANSPARENCY) && (p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_MOTION_VECTORS)) {
-				RD::PipelineColorBlendState::Attachment &motion = blend_state.attachments.write[1];
+				RD::PipelineColorBlendState::Attachment &motion = blend_state.attachments.write[(p_pipeline_key.color_pass_flags & PIPELINE_COLOR_PASS_FLAG_DUAL_TRANSPARENCY) ? 2 : 1];
 				motion.enable_blend = true;
 				motion.src_color_blend_factor = RD::BLEND_FACTOR_ONE;
 				motion.src_alpha_blend_factor = RD::BLEND_FACTOR_ONE;
@@ -568,7 +568,9 @@ void SceneShaderForwardClustered::ShaderData::_create_pipeline(PipelineKey p_pip
 
 	sc.constant_id = 3;
 	sc.bool_value = p_pipeline_key.shader_specialization.dither_instance_fade;
-	specialization_constants.push_back(sc);
+	if (!p_pipeline_key.ubershader) {
+		specialization_constants.push_back(sc);
+	}
 
 	RID shader_rid = get_shader_variant(p_pipeline_key.version, p_pipeline_key.color_pass_flags, p_pipeline_key.ubershader);
 	ERR_FAIL_COND(shader_rid.is_null());
@@ -761,8 +763,9 @@ void SceneShaderForwardClustered::init(const String p_defines) {
 			"\n#define MODE_DUAL_TRANSPARENCY\n",
 			"\n#define MODE_SCREEN_OPAQUE\n#define MOTION_VECTORS\n",
 			"\n#define MODE_LAYER_MOTION\n#define MOTION_VECTORS\n",
+			"\n#define MODE_DUAL_TRANSPARENCY\n#define MODE_LAYER_MOTION\n#define MOTION_VECTORS\n",
 		};
-		for (uint32_t layer = 0; layer < 3; layer++) {
+		for (uint32_t layer = 0; layer < std::size(layer_defines); layer++) {
 			for (uint32_t i = 0; i < SHADER_LAYER_VARIANT_COUNT; i++) {
 				String version = layer_defines[layer];
 				if (i & 1) {

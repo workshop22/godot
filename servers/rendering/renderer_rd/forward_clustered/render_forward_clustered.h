@@ -105,6 +105,7 @@ public:
 	private:
 		RenderSceneBuffersRD *render_buffers = nullptr;
 		bool dual_transparency_allocation_failed = false;
+		bool transparency_motion_allocation_failed = false;
 		RendererRD::FSR2Context *fsr2_context = nullptr;
 #ifdef METAL_MFXTEMPORAL_ENABLED
 		RendererRD::MFXTemporalContext *mfx_temporal_context = nullptr;
@@ -160,6 +161,7 @@ public:
 		RendererRD::MFXTemporalContext *get_mfx_temporal_context() const { return mfx_temporal_context; }
 #endif
 
+		bool can_capture_transparency_motion() const { return !transparency_motion_allocation_failed; }
 		RID get_color_only_fb();
 		// p_private_depth: a separate transparent layer writes a copy of the depth under MSAA too.
 		RID get_color_pass_fb(uint32_t p_color_pass_flags, bool p_private_depth = false);
@@ -476,6 +478,7 @@ private:
 				uint32_t uses_projector : 1;
 				uint32_t uses_forward_gi : 1;
 				uint32_t uses_lightmap : 1;
+				uint32_t dither_fade : 1;
 			};
 			uint32_t value;
 		};
@@ -490,8 +493,8 @@ private:
 	void _render_list(RenderingDevice::DrawListID p_draw_list, RenderingDevice::FramebufferFormatID p_framebuffer_Format, RenderListParameters *p_params, uint32_t p_from_element, uint32_t p_to_element);
 	void _render_list_with_draw_list(RenderListParameters *p_params, RID p_framebuffer, BitField<RD::DrawFlags> p_draw_flags = RD::DRAW_DEFAULT_ALL, const Vector<Color> &p_clear_color_values = Vector<Color>(), float p_clear_depth_value = 0.0, uint32_t p_clear_stencil_value = 0, const Rect2 &p_region = Rect2());
 
-	void _fill_instance_data(RenderListType p_render_list, int *p_render_info = nullptr, uint32_t p_offset = 0, int32_t p_max_elements = -1, bool p_update_buffer = true);
-	void _fill_render_list(RenderListType p_render_list, const RenderDataRD *p_render_data, PassMode p_pass_mode, bool p_using_sdfgi = false, bool p_using_opaque_gi = false, bool p_using_motion_pass = false, bool p_append = false, bool p_route_screen_opaque = false);
+	void _fill_instance_data(RenderListType p_render_list, int *p_render_info = nullptr, uint32_t p_offset = 0, int32_t p_max_elements = -1, bool p_update_buffer = true, bool p_dither_fades = false);
+	void _fill_render_list(RenderListType p_render_list, const RenderDataRD *p_render_data, PassMode p_pass_mode, bool p_using_sdfgi = false, bool p_using_opaque_gi = false, bool p_using_motion_pass = false, bool p_append = false, bool p_route_screen_opaque = false, bool p_dither_fades = false);
 
 	HashMap<Size2i, RID> sdfgi_framebuffer_size_cache;
 
@@ -670,6 +673,7 @@ private:
 				uint32_t use_shadow_dual_paraboloid : 1;
 				uint32_t transparency_sample_mask : 7;
 				uint32_t use_dual_transparency : 1;
+				uint32_t transparency_motion_sample_mask : 7;
 			};
 		};
 	};

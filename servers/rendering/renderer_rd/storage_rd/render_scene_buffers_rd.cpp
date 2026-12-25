@@ -78,7 +78,7 @@ void RenderSceneBuffersRD::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_screen_opaque_coverage", "layer"), &RenderSceneBuffersRD::get_screen_opaque_coverage);
 	ClassDB::bind_method(D_METHOD("has_separate_reflections"), &RenderSceneBuffersRD::has_separate_reflections);
 	ClassDB::bind_method(D_METHOD("get_transparency_motion", "view"), &RenderSceneBuffersRD::get_transparency_motion);
-	ClassDB::bind_method(D_METHOD("set_transparency_output", "view", "texture"), &RenderSceneBuffersRD::set_transparency_output);
+	ClassDB::bind_method(D_METHOD("set_transparency_output", "texture", "tiles", "tile_size"), &RenderSceneBuffersRD::set_transparency_output);
 	ClassDB::bind_method(D_METHOD("get_scaling_3d_mode"), &RenderSceneBuffersRD::get_scaling_3d_mode);
 	ClassDB::bind_method(D_METHOD("get_fsr_sharpness"), &RenderSceneBuffersRD::get_fsr_sharpness);
 	ClassDB::bind_method(D_METHOD("get_msaa_3d"), &RenderSceneBuffersRD::get_msaa_3d);

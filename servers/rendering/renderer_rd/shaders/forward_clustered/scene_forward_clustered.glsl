@@ -1077,7 +1077,11 @@ layout(location = 1) out float screen_opaque_coverage;
 #endif // RENDER DEPTH
 
 #ifdef MODE_LAYER_MOTION
+#ifdef MODE_DUAL_TRANSPARENCY
+layout(location = 2) out vec4 motion_moment;
+#else
 layout(location = 1) out vec4 motion_moment;
+#endif
 #elif defined(MOTION_VECTORS)
 layout(location = 2) out vec2 motion_vector;
 #endif
@@ -1260,7 +1264,7 @@ void fragment_shader(in SceneData scene_data) {
 	float ao_light_affect = 0.0;
 
 	float alpha_highp = float(instances.data[instance_index].flags >> INSTANCE_FLAGS_FADE_SHIFT) / 255.0;
-	if (sc_dither_instance_fade) {
+	if (sc_dither_instance_fade()) {
 		float threshold = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
 		if (alpha_highp <= threshold) {
 			discard;

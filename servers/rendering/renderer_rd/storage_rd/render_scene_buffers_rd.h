@@ -84,7 +84,11 @@ private:
 	bool separate_reflections_active = false;
 	bool separate_transparency_active = false;
 	bool transparency_motion_active = false;
-	LocalVector<RID> transparency_output;
+	struct TransparencyOutput {
+		RID color;
+		RID tiles;
+		uint32_t tile_size = 0;
+	} transparency_output;
 	bool screen_opaque_coverage_active = false;
 	uint64_t reflection_source_request = 0;
 	uint64_t reflection_source_frame = UINT64_MAX;
@@ -264,22 +268,17 @@ public:
 	void set_transparency_motion_active(bool p_active) {
 		transparency_motion_active = p_active;
 		if (!p_active) {
-			for (RID &output : transparency_output) {
-				output = RID();
-			}
+			transparency_output = {};
 		}
 	}
 	RID get_transparency_motion(uint32_t p_view) {
 		return transparency_motion_active ? get_texture_slice(RB_SCOPE_TRANSPARENCY_MOTION, RB_TEX_LAYER_MOTION, p_view, 0) : RID();
 	}
-	void set_transparency_output(uint32_t p_view, RID p_output) {
-		ERR_FAIL_UNSIGNED_INDEX(p_view, view_count);
-		transparency_output.resize(view_count);
-		transparency_output[p_view] = p_output;
+	void set_transparency_output(RID p_output, RID p_tiles, uint32_t p_tile_size) {
+		ERR_FAIL_COND(!transparency_motion_active || view_count != 1 || p_tile_size == 0);
+		transparency_output = { p_output, p_tiles, p_tile_size };
 	}
-	RID get_transparency_output(uint32_t p_view) const {
-		return p_view < transparency_output.size() ? transparency_output[p_view] : RID();
-	}
+	TransparencyOutput get_transparency_output() const { return transparency_output; }
 	// PRE_OPAQUE producers request a source for this view. The previous completed
 	// source remains readable until the alpha pass finishes the replacement.
 	void request_reflection_source(uint64_t p_policy) { reflection_source_request = p_policy; }

@@ -146,7 +146,16 @@ bool sc_cluster_has_area_light() {
 	return ((sc_packed_1() >> 5) & 1U) != 0;
 }
 
-layout(constant_id = 3) const bool sc_dither_instance_fade = false;
+#ifdef UBERSHADER
+bool sc_dither_instance_fade() {
+	return (sc_packed_1() & (1u << 6)) != 0u;
+}
+#else
+layout(constant_id = 3) const bool pso_dither_instance_fade = false;
+bool sc_dither_instance_fade() {
+	return pso_dither_instance_fade;
+}
+#endif
 
 bool sc_layer_motion_additive() {
 	return (sc_packed_1() & (1u << 7)) != 0u;

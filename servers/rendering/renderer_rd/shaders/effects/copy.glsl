@@ -52,6 +52,11 @@ layout(set = 0, binding = 0) uniform sampler2D source_color;
 layout(set = 0, binding = 0) uniform sampler2D source_color;
 #endif
 
+#ifdef MODE_MERGE_TRANSPARENCY
+layout(set = 0, binding = 1) uniform sampler2D filtered_layer;
+layout(set = 0, binding = 2) uniform sampler2D layer_tiles;
+#endif
+
 #ifdef MODE_SCENE_LAYERS
 layout(set = 1, binding = 0) uniform sampler2D source_reflection;
 layout(set = 1, binding = 1) uniform sampler2D source_layer;
@@ -111,7 +116,11 @@ void main() {
 	// removed that jitter from the opaque image. RGB is the layer's own light, A what it
 	// leaves of the image below; untouched texels keep the image as it is.
 	vec2 uv = (vec2(pos) + 0.5) / vec2(params.section.zw) + params.set_color.xy;
-	vec4 layer = textureLod(source_color, uv, 0.0);
+	bool filtered = false;
+	if (params.flags != 0u) {
+		filtered = texelFetch(layer_tiles, pos / int(params.flags), 0).w >= 0.5;
+	}
+	vec4 layer = filtered ? texelFetch(filtered_layer, pos, 0) : textureLod(source_color, uv, 0.0);
 	if (layer.a == 1.0 && layer.rgb == vec3(0.0)) {
 		return;
 	}
